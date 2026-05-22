@@ -1,11 +1,11 @@
 {
   "name": "secpac",
-  "version": "1.0.2",
-  "description": "Secure Environment Config & Protected Access Controller - a modern CLI tool for managing environment variables with optional security and access control",
+  "version": "1.0.3",
+  "description": "Secure Environment Config & Protected Access Controller (SECPAC) - A high-security, encrypted alternative to .env. Stop storing secrets in plain text and start using password-protected environment management.",
   "type": "module",
   "main": "index.js",
   "bin": {
-    "secpac": "./bin/secpac.js"
+    "secpac": "bin/secpac.js"
   },
   "keywords": [
     "env",
@@ -22,7 +22,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Aarham-Super/secpac"
+    "url": "git+https://github.com/Aarham-Super/secpac.git"
   },
   "bugs": {
     "url": "https://github.com/Aarham-Super/secpac/issues"
