@@ -1,0 +1,94 @@
+SECPAC CUSTOM SOURCE LICENSE
+Version 1.0 (2026)
+
+Copyright (c) 2026 Aarham (https://github.com/Aarham-Super)
+All rights reserved except as expressly granted below.
+
+1. DEFINITIONS
+   "Software" means the SECPAC source code, CLI tools, libraries (including
+   Node.js/npm and Python/PyPI packages), documentation, and associated files.
+   "Licensor" means Aarham, the original author and maintainer of SECPAC.
+   "You" (or "Your") means any individual or legal entity exercising permissions
+   granted by this License.
+   "Authorized Registry" means an official distribution channel explicitly
+   maintained or approved by the Licensor (such as npmjs.com/package/secpac
+   and the official SECPAC PyPI package).
+
+2. GRANT OF LICENSE
+   Subject to Your strict compliance with every term and condition of this
+   License, the Licensor grants You a limited, non-exclusive, worldwide,
+   royalty-free license to view, download, copy, use, and modify the Software
+   solely for:
+   (a) personal, educational, research, or internal business use; and
+   (b) contributing improvements back to the official SECPAC repository.
+
+3. PROHIBITED ACTIONS (NO MIRRORING, CLONING, OR RIVAL REPACKAGING)
+   You may NOT, directly or indirectly:
+   (a) Mirroring or Auto-Syncing: Copy, scrape, clone, fork, or automatically
+       sync the Software (or its future commits, releases, or updates) into a
+       separate repository or package on npm, PyPI, or any other package
+       registry or distribution platform.
+   (b) Rival or "Better Than SECPAC" Packages: Republish the Software, in
+       whole or in substantial part, as a competing package, drop-in
+       replacement, or rebranded tool—including any package marketed or
+       described as a replacement for, upgrade to, or "better than SECPAC."
+   (c) Automated Redistribution: Use bots, CI/CD pipelines, or scripts to pull
+       and republish releases of the Software under a different package name,
+       scope, or author account.
+   (d) Commercial Resale: Sell, rent, lease, or distribute the Software as a
+       standalone paid product or managed service without prior written
+       permission from the Licensor.
+
+4. ATTRIBUTION, NAMING & TRADEMARKS
+   (a) Every copy or permitted derivative of the Software must preserve this
+       License file and all original copyright notices unchanged.
+   (b) This License does NOT grant You permission to use the name "SECPAC,"
+       its logos, or the author's handles (Aarham / Aarham-Super) to endorse
+       or promote Your own projects, or in any way that suggests Your fork or
+       tool is official, affiliated with, or endorsed by the Licensor.
+   (c) Any permitted internal modification must clearly document what was
+       changed from the original SECPAC source.
+
+5. SECURITY, CREDENTIALS & UNAUTHORIZED ACCESS
+   (a) You are solely responsible for verifying that the Software is suitable
+       for Your environment and for safeguarding Your own secrets, API keys,
+       tokens, passwords, and configuration files (including `.secpac` and
+       `.secpac.lock`).
+   (b) The Software provides lightweight local configuration management and
+       optional password gating. It is NOT guaranteed to prevent unauthorized
+       access, reverse engineering, brute-force attempts, or credential leaks.
+   (c) Assumption of Risk: You expressly acknowledge and agree that if You run
+       the Software in an insecure environment, expose or commit `.secpac` or
+       `.secpac.lock`, display credentials on screen or in logs, or if any
+       third party or unauthorized person guesses, bypasses, unlocks, or
+       otherwise accesses Your locked configuration or secrets, the Licensor
+       and contributors bear ZERO responsibility or liability for any
+       resulting exposure, theft, misuse, or damage.
+
+6. TERMINATION
+   Any violation of Sections 3 or 4 automatically and immediately terminates
+   all rights granted to You under this License without notice. Upon
+   termination, You must cease all distribution and remove any unauthorized
+   copies or packages from public registries.
+
+7. DISCLAIMER OF WARRANTY
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. THE LICENSOR
+   DOES NOT WARRANT THAT THE SOFTWARE WILL BE ERROR-FREE, UNINTERRUPTED, OR
+   IMMUNE TO SECURITY VULNERABILITIES.
+
+8. LIMITATION OF LIABILITY
+   IN NO EVENT SHALL THE LICENSOR, COPYRIGHT HOLDERS, OR CONTRIBUTORS BE LIABLE
+   FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+   DAMAGES (INCLUDING, BUT NOT LIMITED TO, LOSS OF DATA, EXPOSED CREDENTIALS,
+   LOSS OF PROFITS, OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+   OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+   NEGLIGENCE OR OTHERWISE), ARISING IN ANY WAY OUT OF THE USE OF OR INABILITY
+   TO USE THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+9. NO IMPLIED RIGHTS
+   All rights not expressly granted in this License are reserved by the
+   Licensor. For commercial licensing, partnerships, or redistribution
+   permissions, contact the Licensor via https://github.com/Aarham-Super or
+   r/secpac.
