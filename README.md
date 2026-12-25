@@ -1,108 +1,91 @@
-# 🔐 SECPAC
+\# SECPAC
 
-> **Secure Environment Config & Protected Access Controller**
+Secure Environment Config & Protected Access Controller — a lightweight, structured alternative to `.env` for **Node.js and Python**. Keep your config workflow consistent across CLI and app code, with optional password gating, key-only inspection, and `.secpacignore` rules.
 
-[![npm version](https://img.shields.io/npm/v/secpac.svg?style=flat-square)](https://www.npmjs.com/package/secpac)
-[![npm downloads](https://img.shields.io/npm/dm/secpac.svg?style=flat-square)](https://www.npmjs.com/package/secpac)
+## Links & Community
 
-SECPAC is a modern Node.js CLI tool for managing environment variables in a simple, structured, and optionally secure way. It works like .env but adds CLI control, password protection, and better developer workflow tools.
+- Reddit: `r/secpac` (feature requests, bug reports, security chat)
+- npm (Node.js): https://www.npmjs.com/package/secpac
+- PyPI (Python): `pip install secpac`
+- GitHub: https://github.com/Aarham-Super/secpac
 
----
+## What It Does
 
-### 🌐 Links & Community
+Manage API keys, database URLs, tokens, and runtime flags from one `.secpac` file instead of scattering raw `.env` files across services.
 
-* **Reddit Community:** [r/secpac](https://www.reddit.com/r/secpac/) 🛡️ *(Join us to request features, report bugs, and chat security!)*
-* **NPM Package:** [https://www.npmjs.com/package/secpac](https://www.npmjs.com/package/secpac)
-* **GitHub Repo:** [https://github.com/Aarham-Super/secpac](https://github.com/Aarham-Super/secpac)
+## Install
 
----
+### Node.js
+```bash
+npm install -g secpac
+```
 
-### 💡 What SECPAC Does
+### Python
+```bash
+pip install secpac
+```
 
-SECPAC helps you manage **API keys, database URLs, tokens, secrets, and environment variables** using a simple CLI system.
+## Quick Start
 
----
+```bash
+secpac set-pass
+secpac keys
+secpac view
+```
 
-### 🚀 Installation
+In your app:
 
-    npm install -g secpac
+```js
+import { load, get } from "secpac";
 
----
+load();
+console.log(get("API_KEY"));
+```
 
-### ⚙️ QUICK START
+```python
+import os
+import secpac
 
-    secpac init
+secpac.load()
+print(secpac.get("API_KEY"))
+print(os.environ.get("PORT"))
+```
 
----
+## Commands
 
-### 🛠️ COMMAND REFERENCE
-
-| Command | Action |
+| Command | What it does |
 | :--- | :--- |
-| secpac set-pass | 🔐 SET PASSWORD - Protect your configuration (Optional) |
-| secpac view | 👀 VIEW ALL SECRETS - Display all stored variables |
-| secpac get <KEY> | 🔑 GET SPECIFIC VALUE - Retrieve one value (e.g. secpac get API_KEY) |
-| secpac keys | 📦 LIST ALL KEYS - Show all key names without values |
-| secpac admin | 🛡️ ADMIN MODE - Enter administrative control mode |
+| `secpac set-pass` | Set or update the project password (`.secpac.lock`) |
+| `secpac view` | Print all stored variables |
+| `secpac get <KEY>` | Print a single value (for example, `secpac get API_KEY`) |
+| `secpac keys` | List key names only, without exposing values |
+| `secpac admin` | Enter admin view mode |
 
----
+## Ignore Rules (`.secpacignore`)
 
-### 🚫 IGNORE SYSTEM
+Add keys you want excluded from management—one per line:
 
-Create a file named `.secpacignore` to prevent specific keys from being managed.
+```text
+PASSWORD
+SECRET_KEY
+DEBUG
+TEMP
+```
 
-**Example:**
+## Example `.secpac`
 
-    PASSWORD
-    SECRET_KEY
-    DEBUG
-    TEMP
+```ini
+API_KEY=123456
+DATABASE_URL=localhost
+PORT=3000
+DEBUG=true
+```
 
----
+## Notes on Security
 
-### 📄 EXAMPLE .SECPAC FILE
+Current `v1.0.3` builds use `.secpac.lock` for local password checks—treat it as a lightweight workflow gate rather than full hardware-backed secret storage, and keep `.secpac` and `.secpac.lock` out of Git.
 
-    API_KEY=123456 
-    DATABASE_URL=localhost 
-    PORT=3000 
-    DEBUG=true
+## Author & License
 
----
-
-### 🔥 HOW IT WORKS
-
-SECPAC reads your config file and empowers your workflow:
-* **Manage** environment variables without manual file editing.
-* **Protect** sensitive secrets with optional password encryption.
-* **Ignore** specific keys automatically.
-* **Control** everything via a fast CLI.
-
----
-
-### 💡 FEATURES
-
-* **.env alternative** for modern application security.
-* **Optional password security** (hardens your local setup).
-* **CLI-based access** for rapid development.
-* **Key/value management** out of the box.
-* **Ignore file support** (.secpacignore).
-* **Lightweight design** with no heavy dependencies.
-
----
-
-### 🧠 PHILOSOPHY
-
-*"Simple configuration, powerful when needed."*
-
----
-
-### 👨‍💻 AUTHOR
-
-**Aarham** * GitHub: [https://github.com/Aarham-Super](https://github.com/Aarham-Super)
-* Reddit: [u/Aarham-Super](https://www.reddit.com/user/Aarham-Super/)
-
----
-
-### 📌 LICENSE
-
-MIT
+- Aarham — [GitHub](https://github.com/Aarham-Super) · Reddit: `u/Aarham-Super`
+- MIT License
