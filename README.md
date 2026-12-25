@@ -1,4 +1,4 @@
-\# SECPAC
+# SECPAC
 
 Secure Environment Config & Protected Access Controller — a lightweight, structured alternative to `.env` for **Node.js and Python**. Keep your config workflow consistent across CLI and app code, with optional password gating, key-only inspection, and `.secpacignore` rules.
 
