@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "secpac"
+version = "1.0.6"
+description = "Secure Environment Config & Protected Access Controller (SECPAC) - A high-security, encrypted alternative to .env. Stop storing secrets in plain text and start using password-protected environment management."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+  { name = "Aarham" }
+]
+keywords = [
+  "env",
+  "dotenv",
+  "cli",
+  "config",
+  "security",
+  "secrets",
+  "environment",
+  "python",
+  "tool"
+]
+dependencies = [
+  "cryptography>=42.0.0"
+]
+
+[project.scripts]
+secpac = "secpac.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Aarham-Super/secpac#readme"
+Repository = "https://github.com/Aarham-Super/secpac"
+Issues = "https://github.com/Aarham-Super/secpac/issues"
