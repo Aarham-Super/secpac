@@ -1,24 +1,42 @@
-mkdir .github\workflows
-(
-echo name: Publish to npm
-echo on:
-echo   push:
-echo     tags:
-echo       - 'v*'
-echo permissions:
-echo   contents: read
-echo   id-token: write
-echo jobs:
-echo   publish:
-echo     runs-on: ubuntu-latest
-echo     steps:
-echo       - uses: actions/checkout@v4
-echo       - uses: actions/setup-node@v4
-echo         with:
-echo           node-version: '24'
-echo           registry-url: 'https://npmjs.org'
-echo       - run: npm publish --provenance
-) > .github\workflows\publish.yml
-git add .github\workflows\publish.yml
-git commit -m "Add automatic npm publishing workflow"
-git push
+name: Publish to npm and PyPI
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish-npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - run: npm publish --provenance
+
+  publish-pypi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sync README and version from package.json
+        run: |
+          cp README.md secpac-py/README.md
+          VERSION=$(node -p "require('./package.json').version")
+          sed -i "s/^version = .*/version = \"$VERSION\"/" secpac-py/pyproject.toml
+      - name: Build Python package
+        working-directory: secpac-py
+        run: |
+          pip install build
+          python -m build
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: secpac-py/dist/
