@@ -1,6 +1,6 @@
 {
   "name": "secpac",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Secure Environment Config & Protected Access Controller (SECPAC) - A high-security, encrypted alternative to .env. Stop storing secrets in plain text and start using password-protected environment management.",
   "type": "module",
   "main": "index.js",
