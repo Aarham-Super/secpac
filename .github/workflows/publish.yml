@@ -1,0 +1,24 @@
+mkdir .github\workflows
+(
+echo name: Publish to npm
+echo on:
+echo   push:
+echo     tags:
+echo       - 'v*'
+echo permissions:
+echo   contents: read
+echo   id-token: write
+echo jobs:
+echo   publish:
+echo     runs-on: ubuntu-latest
+echo     steps:
+echo       - uses: actions/checkout@v4
+echo       - uses: actions/setup-node@v4
+echo         with:
+echo           node-version: '24'
+echo           registry-url: 'https://npmjs.org'
+echo       - run: npm publish --provenance
+) > .github\workflows\publish.yml
+git add .github\workflows\publish.yml
+git commit -m "Add automatic npm publishing workflow"
+git push
