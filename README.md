@@ -6,7 +6,7 @@ Secure Environment Config & Protected Access Controller — a lightweight, struc
 
 - Reddit: `r/secpac` (feature requests, bug reports, security chat)
 - npm (Node.js): https://www.npmjs.com/package/secpac
-- PyPI (Python): `pip install secpac`
+- PyPI (Python): https://pypi.org/project/secpac/
 - GitHub: https://github.com/Aarham-Super/secpac
 
 ## What It Does
