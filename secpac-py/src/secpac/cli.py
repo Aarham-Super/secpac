@@ -1,5 +1,6 @@
 import sys
 import json
+import getpass
 import secrets
 import urllib.error
 import urllib.request
@@ -112,7 +113,7 @@ def _admin() -> None:
 
 
 def _license_request(url: str, payload: dict, token: Optional[str] = None) -> dict:
-    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "secpac-python/1.1.0"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "secpac-python/1.1.1"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
@@ -129,16 +130,33 @@ def _license_request(url: str, payload: dict, token: Optional[str] = None) -> di
         raise RuntimeError(f"Could not reach the SECPAC license service: {exc}") from None
 
 
-def _pro(action: Optional[str], use_owner_key: bool = False) -> None:
+def _github_login() -> str:
+    import time
+    session = _license_request(urljoin(LICENSE_URL, "/github/start"), {})
+    print(f"Open {session['verificationUri']} and enter code {session['userCode']}")
+    deadline = time.monotonic() + session.get("expiresIn", 900)
+    while time.monotonic() < deadline:
+        time.sleep(session.get("interval", 5))
+        result = _license_request(urljoin(LICENSE_URL, "/github/poll"), {"sessionId": session["sessionId"]})
+        if result.get("authenticated") and result.get("githubGrant"):
+            print(f"Signed in as {result['githubLogin']}")
+            return result["githubGrant"]
+        time.sleep(max(0, result.get("waitSeconds", session.get("interval", 5)) - session.get("interval", 5)))
+    raise RuntimeError("GitHub login timed out; run `secpac pro activate` again")
+
+
+def _pro(action: Optional[str], use_owner_key: bool = False, use_sponsor: bool = False) -> None:
     if action == "activate":
-        key = (Path.home() / ".secpac" / "owner-lifetime.key").read_text(encoding="utf-8").strip() if use_owner_key else _ask("SECPAC Pro key (input is not saved): ")
-        if not key:
+        github_grant = _github_login()
+        owner_key = Path.home() / ".secpac" / "owner-lifetime.key"
+        key = "" if use_sponsor else owner_key.read_text(encoding="utf-8").strip() if use_owner_key else getpass.getpass("SECPAC Pro key (input hidden): ").strip()
+        if not key and not use_sponsor:
             raise RuntimeError("A license key is required")
         try:
             device_id = json.loads(LICENSE_FILE.read_text(encoding="utf-8")).get("deviceId") or secrets.token_hex(16)
         except (OSError, ValueError):
             device_id = secrets.token_hex(16)
-        result = _license_request(urljoin(LICENSE_URL, "/activate"), {"licenseKey": key, "deviceId": device_id})
+        result = _license_request(urljoin(LICENSE_URL, "/activate"), {"licenseKey": key or None, "deviceId": device_id, "githubGrant": github_grant})
         if not result.get("deviceToken"):
             raise RuntimeError("Activation response did not include a device token")
         LICENSE_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -149,29 +167,6 @@ def _pro(action: Optional[str], use_owner_key: bool = False) -> None:
             pass
         print(f"Activated {result.get('plan', 'Pro')} on this device")
         return
-
-    if action == "login":
-        saved = json.loads(LICENSE_FILE.read_text(encoding="utf-8"))
-        session = _license_request(urljoin(LICENSE_URL, "/github/start"), {"deviceId": saved.get("deviceId")}, saved.get("deviceToken"))
-        print(f"Open {session['verificationUri']} and enter code {session['userCode']}")
-        import time
-        deadline = time.monotonic() + session.get("expiresIn", 900)
-        while time.monotonic() < deadline:
-            time.sleep(session.get("interval", 5))
-            request = urllib.request.Request(urljoin(LICENSE_URL, "/github/poll"), data=json.dumps({"deviceId": saved.get("deviceId"), "sessionId": session["sessionId"]}).encode(), headers={"Content-Type": "application/json", "Authorization": f"Bearer {saved['deviceToken']}"}, method="POST")
-            try:
-                with urllib.request.urlopen(request, timeout=15) as response:
-                    result = json.loads(response.read().decode())
-            except urllib.error.HTTPError as exc:
-                result = json.loads(exc.read().decode())
-                if exc.code == 202:
-                    time.sleep(max(0, result.get("waitSeconds", session.get("interval", 5)) - session.get("interval", 5)))
-                    continue
-                raise RuntimeError(result.get("error", "GitHub login failed")) from None
-            if result.get("authenticated"):
-                print(f"Signed in as {result['githubLogin']}")
-                return
-        raise RuntimeError("GitHub login timed out; run `secpac pro login` again")
 
     try:
         saved = json.loads(LICENSE_FILE.read_text(encoding="utf-8"))
@@ -195,6 +190,7 @@ Commands:
   secpac get <KEY>    → get single value
   secpac admin        → admin full access
   secpac pro activate → activate a Pro key
+  secpac pro activate --sponsor → activate from a paid GitHub Sponsors tier
   secpac pro status   → verify Pro entitlement with the server
   secpac pro login    → link this device to your GitHub account
         """.strip()
@@ -218,7 +214,7 @@ def main() -> None:
         _admin()
     elif command == "pro":
         try:
-            _pro(arg, use_owner_key=option == "--owner-key")
+            _pro(arg, use_owner_key=option == "--owner-key", use_sponsor=option == "--sponsor")
         except RuntimeError as exc:
             print(str(exc), file=sys.stderr)
             raise SystemExit(1) from None

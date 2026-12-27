@@ -1,6 +1,6 @@
 # SECPAC license Worker
 
-This Worker keeps the raw activation keys in Cloudflare secrets and stores only entitlement metadata and device IDs in a Durable Object. The npm and Python CLIs send an entered key only to `/activate` over HTTPS, then save the signed device token under the user's home directory.
+This Worker keeps owner/manual activation keys in Cloudflare secrets and stores entitlement metadata and device IDs in a Durable Object. GitHub Sponsors purchases are granted automatically from signed sponsorship webhooks. Sponsors activate by signing in to the same GitHub account that made the sponsorship; no Pro key is shown or passed around.
 
 ## Configure private secrets
 
@@ -32,9 +32,12 @@ These commands need your Cloudflare login and deploy the Worker to the account s
 
 ## Routes
 
-- `POST /activate` accepts a license key and device ID, checks `SECPAC_KEYS`, and claims one of that plan's seats in a Durable Object.
+- `POST /github/start` and `/github/poll` perform GitHub device sign-in and return a short-lived signed grant. The grant contains the authenticated login, not a GitHub access token.
+- `POST /activate` requires that grant. It either checks a manually provisioned key against the assigned GitHub login or grants the authenticated sponsor's active entitlement, then claims a seat in a Durable Object.
 - `POST /run-pro` verifies the signed device token and checks the server-side entitlement and expiry on every request. The `bypass-eviction` action succeeds only when `bypassEviction` is true in the stored entitlement.
-- If an entitlement has `githubLogin`, `secpac pro login` completes GitHub's device flow and the Worker checks that account on every Pro request.
+- Pro requests require the account bound to the entitlement; another GitHub login cannot redeem its key.
 - A key disabled or removed from `SECPAC_KEYS` is rejected on subsequent verification.
+- `POST /webhook` validates GitHub's `X-Hub-Signature-256` using the `WEBHOOK_SECRET` Cloudflare secret. It accepts only the `sponsorship` event for `Aarham-Super`, ignores custom amounts and unknown tiers, and maps the published tier price/frequency to an entitlement.
+- A completed monthly sponsorship activates Pro. A `pending_cancellation` event sets access to end at GitHub's `effective_date`; the `cancelled` event disables it. One-time passes expire automatically (the current published $10 tier is 5 weeks and the $70 tier is 35 weeks). Lifetime is non-expiring. Each entitlement is tied to the purchaser's GitHub login and seat limit.
 
-GitHub Sponsors payments do not currently call this Worker automatically. Confirm payment and provision or disable the corresponding record in `SECPAC_KEYS` manually. The CLI and Worker cannot independently confirm GitHub account billing status.
+The Sponsors webhook must subscribe to the `sponsorship` event and use the same secret configured as `WEBHOOK_SECRET` in Cloudflare. The webhook signature protects against forged purchase notices; `created` sponsorship events are emitted after payment processing. Activation is `secpac pro activate --sponsor` (npm or Python). To inspect or manually disable sponsor entitlements, use the Cloudflare Durable Object storage tools; never put purchaser keys in source or packages.

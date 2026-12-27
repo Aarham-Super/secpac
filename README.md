@@ -68,24 +68,26 @@ print(os.environ.get("PORT"))
 | `secpac get <KEY>` | Print a single value (for example, `secpac get API_KEY`) |
 | `secpac keys` | List key names only, without exposing values |
 | `secpac admin` | Enter admin view mode |
-| `secpac pro activate` | Enter a Pro key privately and activate this device |
+| `secpac pro activate` | Enter a manually issued Pro key privately and activate this device |
+| `secpac pro activate --sponsor` | Sign in to GitHub and activate the paid tier on that account |
 | `secpac pro status` | Ask the license service to verify this device's entitlement |
 | `secpac pro bypass-eviction` | Request the server-only `bypassEviction` entitlement |
+
+Activation signs in to GitHub first. Sponsor activation finds the server-side entitlement for the signed-in account, so sponsors do not receive or type a reusable license key. For manually issued keys, typed input is hidden and the key must be assigned to that GitHub login. The maintainer owner key can be read directly from its private local file with `secpac pro activate --owner-key`.
 
 ## Pro plans
 
 | Plan | Price | Term | Scope |
 | --- | ---: | --- | --- |
 | Free / OSS | $0 | Ongoing | Local CLI workflows, masking, and `.secpacignore` |
-| 5-Week Pass | $5 | One-time, 5 weeks | Individual Pro access |
+| 5-Week Pass | $10 | One-time, 5 weeks | Individual Pro access |
 | Pro Starter | $5 | Monthly | Individual Pro access |
 | Pro Plus | $10 | Monthly | Pro Starter with additional headroom |
-| 30-Week Pro Bundle | $70 | One-time, 30 weeks | Prepaid Pro access |
-| Cloud Server | $50 | Monthly | Hosted access for up to 5 people |
-| Enterprise | $999 | Annual | Server and cloud access for up to 100 seats |
+| Pro Bundle | $70 | One-time, 35 weeks | Prepaid Pro access |
+| Enterprise | $83 | Monthly | Server and cloud access for up to 100 seats |
 | Lifetime Buyout | $2,999 | One-time | Organization or self-hosted entitlement |
 
-Pro keys are entered at the activation prompt and are not written to the project or package. The CLI stores a device token under `~/.secpac/license.json`; the license Worker makes the entitlement decision. Sponsorship/payment does not automatically issue or revoke keys in this release: the maintainer must provision the matching `SECPAC_KEYS` Worker secret after checking the payment. Your maintainer lifetime entitlement is a separate $0 owner record and does not need a sponsor payment.
+The CLI stores a device token under `~/.secpac/license.json`; the license Worker checks the account binding, seat limit, expiry, and entitlement on every Pro request. Verified Sponsor events provision access automatically. One-time plans expire at the end of their term, and monthly access expires at GitHub's cancellation effective date. The owner lifetime entitlement is a separate $0 record and does not need a sponsor payment.
 
 ## Ignore Rules (`.secpacignore`)
 

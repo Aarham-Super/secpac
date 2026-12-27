@@ -31,6 +31,27 @@ function ask(question) {
   });
 }
 
+function askHidden(question) {
+  if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== "function") return Promise.reject(new Error("Hidden key entry requires an interactive terminal"));
+  return new Promise((resolve, reject) => {
+    process.stdout.write(question);
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.setEncoding("utf8");
+    let value = "";
+    const cleanup = () => { process.stdin.setRawMode(false); process.stdin.pause(); process.stdin.removeListener("data", onData); };
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === "\u0003") { cleanup(); process.stdout.write("\n"); reject(new Error("Activation cancelled")); return; }
+        if (ch === "\r" || ch === "\n") { cleanup(); process.stdout.write("\n"); resolve(value.trim()); return; }
+        if (ch === "\u007f" || ch === "\b") value = value.slice(0, -1);
+        else if (ch >= " ") value += ch;
+      }
+    };
+    process.stdin.on("data", onData);
+  });
+}
+
 /**
  * Check if password exists
  */
@@ -58,18 +79,22 @@ function loadLicense() {
 }
 
 async function activatePro() {
+  const githubGrant = await loginToGitHub();
   const ownerKeyPath = path.join(os.homedir(), ".secpac", "owner-lifetime.key");
-  const licenseKey = option === "--owner-key"
-    ? fs.readFileSync(ownerKeyPath, "utf8").trim()
-    : await ask("SECPAC Pro key (input is not saved): ");
-  if (!licenseKey) throw new Error("A license key is required");
+  const sponsorActivation = option === "--sponsor";
+  const licenseKey = sponsorActivation
+    ? ""
+    : option === "--owner-key"
+      ? fs.readFileSync(ownerKeyPath, "utf8").trim()
+      : await askHidden("SECPAC Pro key (input hidden): ");
+  if (!licenseKey && !sponsorActivation) throw new Error("A license key is required");
   const licensePath = path.join(os.homedir(), ".secpac", "license.json");
   let deviceId = crypto.randomUUID();
   try { deviceId = JSON.parse(fs.readFileSync(licensePath, "utf8")).deviceId || deviceId; } catch {}
   const res = await fetch(LICENSE_URL.replace(/\/run-pro$/, "/activate"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ licenseKey, deviceId })
+    body: JSON.stringify({ licenseKey: licenseKey || undefined, deviceId, githubGrant })
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok || !payload.deviceToken) throw new Error(payload.error || `Activation failed (${res.status})`);
@@ -104,24 +129,17 @@ async function runPro(action = "verify") {
   console.log(text);
 }
 
-async function loginProWithGitHub() {
-  const lic = loadLicense();
-  const startResponse = await fetch(LICENSE_URL.replace(/\/run-pro$/, "/github/start"), {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${lic.deviceToken}` },
-    body: JSON.stringify({ deviceId: lic.deviceId })
-  });
+async function loginToGitHub() {
+  const startResponse = await fetch(LICENSE_URL.replace(/\/run-pro$/, "/github/start"), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   const session = await startResponse.json().catch(() => ({}));
   if (!startResponse.ok) throw new Error(session.error || `GitHub login could not start (${startResponse.status})`);
   console.log(`Open ${session.verificationUri} and enter code ${session.userCode}`);
   const deadline = Date.now() + session.expiresIn * 1000;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, session.interval * 1000));
-    const response = await fetch(LICENSE_URL.replace(/\/run-pro$/, "/github/poll"), {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${lic.deviceToken}` },
-      body: JSON.stringify({ deviceId: lic.deviceId, sessionId: session.sessionId })
-    });
+    const response = await fetch(LICENSE_URL.replace(/\/run-pro$/, "/github/poll"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: session.sessionId }) });
     const result = await response.json().catch(() => ({}));
-    if (response.ok && result.authenticated) { console.log(`Signed in as ${result.githubLogin}`); return; }
+    if (response.ok && result.authenticated && result.githubGrant) { console.log(`Signed in as ${result.githubLogin}`); return result.githubGrant; }
     if (response.status === 202) { await new Promise((resolve) => setTimeout(resolve, Math.max(0, result.waitSeconds - session.interval) * 1000)); continue; }
     throw new Error(result.error || `GitHub login failed (${response.status})`);
   }
@@ -270,8 +288,6 @@ async function main() {
       try {
         if (arg === "activate") {
           await activatePro();
-        } else if (arg === "login") {
-          await loginProWithGitHub();
         } else if (arg === "status") {
           const lic = loadLicense();
           const res = await fetch(LICENSE_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${lic.deviceToken}` }, body: JSON.stringify({ deviceId: lic.deviceId, action: "verify" }) });
@@ -298,8 +314,8 @@ Commands:
   secpac get <KEY>         -> get single value
   secpac admin             -> admin full access
   secpac pro activate      -> activate a Pro key
+  secpac pro activate --sponsor -> activate from a paid GitHub Sponsors tier
   secpac pro activate --owner-key -> read your local owner key file
-  secpac pro login          -> link this device to your GitHub account
   secpac pro status        -> show saved Pro license details
   secpac pro [action]      -> verify/run Pro action (default: verify)
       `);
