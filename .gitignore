@@ -1,0 +1,8 @@
+*.tgz
+.wrangler/
+**/.wrangler/
+__pycache__/
+*.py[cod]
+secpac-py/dist/
+secpac-py/build/
+secpac-py/*.egg-info/

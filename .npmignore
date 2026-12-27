@@ -1,0 +1,8 @@
+*
+!bin/
+!bin/**
+!index.js
+!ignore.js
+!README.md
+!LICENSE
+!package.json

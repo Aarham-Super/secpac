@@ -1,0 +1,31 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  package-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Check npm package contents
+        run: |
+          npm pack --dry-run --json > npm-pack.json
+          node --input-type=module -e 'import fs from "node:fs"; const [pack] = JSON.parse(fs.readFileSync("npm-pack.json", "utf8")); const files = pack.files.map((f) => f.path); if (files.some((f) => f.endsWith(".tgz") || f.includes("license.json"))) throw new Error("Unexpected artifact or license data in npm package"); for (const required of ["bin/secpac.js", "index.js", "README.md"]) if (!files.includes(required)) throw new Error(`Missing ${required}`);'
+      - name: Build Python distributions
+        working-directory: secpac-py
+        run: |
+          python -m pip install --upgrade build
+          python -m build
+      - name: Check Worker source syntax
+        run: node --check worker/src/index.js

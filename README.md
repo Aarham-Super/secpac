@@ -25,6 +25,14 @@ npm install -g secpac
 pip install secpac
 ```
 
+Windows can have a Python `secpac.exe` earlier on `PATH` than the npm shim. Check which command Windows will run with `Get-Command secpac -All`. To invoke the npm install directly, run:
+
+```powershell
+& "$env:APPDATA\npm\secpac.cmd" --help
+```
+
+If that path does not exist, reinstall with `npm install -g secpac` and check `%APPDATA%\npm` is on your user `PATH`.
+
 ## Quick Start
 
 ```bash
@@ -60,6 +68,24 @@ print(os.environ.get("PORT"))
 | `secpac get <KEY>` | Print a single value (for example, `secpac get API_KEY`) |
 | `secpac keys` | List key names only, without exposing values |
 | `secpac admin` | Enter admin view mode |
+| `secpac pro activate` | Enter a Pro key privately and activate this device |
+| `secpac pro status` | Ask the license service to verify this device's entitlement |
+| `secpac pro bypass-eviction` | Request the server-only `bypassEviction` entitlement |
+
+## Pro plans
+
+| Plan | Price | Term | Scope |
+| --- | ---: | --- | --- |
+| Free / OSS | $0 | Ongoing | Local CLI workflows, masking, and `.secpacignore` |
+| 5-Week Pass | $5 | One-time, 5 weeks | Individual Pro access |
+| Pro Starter | $5 | Monthly | Individual Pro access |
+| Pro Plus | $10 | Monthly | Pro Starter with additional headroom |
+| 30-Week Pro Bundle | $70 | One-time, 30 weeks | Prepaid Pro access |
+| Cloud Server | $50 | Monthly | Hosted access for up to 5 people |
+| Enterprise | $999 | Annual | Server and cloud access for up to 100 seats |
+| Lifetime Buyout | $2,999 | One-time | Organization or self-hosted entitlement |
+
+Pro keys are entered at the activation prompt and are not written to the project or package. The CLI stores a device token under `~/.secpac/license.json`; the license Worker makes the entitlement decision. Sponsorship/payment does not automatically issue or revoke keys in this release: the maintainer must provision the matching `SECPAC_KEYS` Worker secret after checking the payment. Your maintainer lifetime entitlement is a separate $0 owner record and does not need a sponsor payment.
 
 ## Ignore Rules (`.secpacignore`)
 
@@ -83,7 +109,7 @@ DEBUG=true
 
 ## Notes on Security
 
-Current `v1.0.3` builds use `.secpac.lock` for local password checks—treat it as a lightweight workflow gate rather than full hardware-backed secret storage, and keep `.secpac` and `.secpac.lock` out of Git.
+The local `.secpac.lock` password is a lightweight workflow gate, not full hardware-backed secret storage. Keep `.secpac`, `.secpac.lock`, and license credentials out of Git. Old clips and tutorials may show commands that are no longer available; use this README and the installed CLI help as the command reference.
 
 ## Author & License
 
