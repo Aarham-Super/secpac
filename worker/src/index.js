@@ -1,10 +1,23 @@
 const encoder = new TextEncoder();
 
-function json(data, status = 200) {
+function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...extraHeaders
+    }
   });
+}
+
+function corsHeaders(request) {
+  const origin = request.headers.get("origin") || "*";
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "POST, OPTIONS",
+    "access-control-allow-headers": "content-type, authorization, stripe-signature"
+  };
 }
 
 async function digest(value) {
@@ -47,6 +60,148 @@ function readKeys(raw) {
   } catch {
     return {};
   }
+}
+
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function verifyStripeSignature(rawBody, header, secret, toleranceSec = 300) {
+  if (!header || !secret) return false;
+  const parts = header.split(",").reduce((acc, part) => {
+    const [k, v] = part.split("=");
+    if (k && v) acc[k.trim()] = v.trim();
+    return acc;
+  }, {});
+  const timestamp = Number(parts.t);
+  const expectedSig = parts.v1;
+  if (!Number.isFinite(timestamp) || !expectedSig) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - timestamp) > toleranceSec) return false;
+
+  const signedPayload = `${timestamp}.${rawBody}`;
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, encoder.encode(signedPayload));
+  const computedHex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return timingSafeEqualHex(computedHex.toLowerCase(), expectedSig.toLowerCase());
+}
+
+function mapStripeTier(session) {
+  const metaTier = String(session?.metadata?.tier || session?.metadata?.plan || "").toLowerCase();
+  const amount = Number(session?.amount_total);
+  const now = Date.now();
+  const addDays = (days) => new Date(now + days * 24 * 60 * 60 * 1000).toISOString();
+
+  if (metaTier === "lifetime" || amount === 299900) {
+    return { plan: "lifetime", maxSeats: 100, cloudEnabled: true, bypassEviction: true, oneTime: true, expiresAt: null };
+  }
+  if (metaTier === "enterprise" || amount === 8300) {
+    return { plan: "enterprise", maxSeats: 100, cloudEnabled: true, bypassEviction: true, oneTime: false, expiresAt: null };
+  }
+  if (metaTier === "pro-bundle-35-week" || amount === 7000) {
+    return { plan: "pro-bundle-35-week", maxSeats: 1, cloudEnabled: true, bypassEviction: false, oneTime: true, expiresAt: addDays(35 * 7) };
+  }
+  if (metaTier === "pro-pass-5-week" || amount === 1000) {
+    return { plan: "pro-pass-5-week", maxSeats: 1, cloudEnabled: true, bypassEviction: false, oneTime: true, expiresAt: addDays(5 * 7) };
+  }
+  return { plan: metaTier || "pro-plus", maxSeats: 1, cloudEnabled: true, bypassEviction: false, oneTime: false, expiresAt: null };
+}
+
+async function getOrCreateKey(env, { paymentRef, email, plan, maxSeats, cloudEnabled, bypassEviction, oneTime, expiresAt }) {
+  const dedupeKey = `payment:${paymentRef}`;
+  const existingKey = await env.KEYS.get(dedupeKey);
+  if (existingKey) {
+    const raw = await env.KEYS.get(existingKey);
+    let record = null;
+    try { record = raw ? JSON.parse(raw) : null; } catch {}
+    return { key: existingKey, record, created: false };
+  }
+
+  const key = `secpac_live_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+  const record = {
+    enabled: true,
+    status: "active",
+    email: email || null,
+    plan,
+    maxSeats,
+    cloudEnabled: cloudEnabled !== false,
+    bypassEviction: bypassEviction === true,
+    oneTime: oneTime === true,
+    expiresAt: expiresAt || null,
+    paymentRef,
+    createdAt: new Date().toISOString()
+  };
+
+  await env.KEYS.put(key, JSON.stringify(record));
+  await env.KEYS.put(dedupeKey, key);
+  return { key, record, created: true };
+}
+
+async function sendBackupEmail(env, { to, key, record }) {
+  if (!env.RESEND_API_KEY || !to) return { sent: false, reason: "missing_config" };
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      from: "SECPAC <licenses@secpac.dev>",
+      to: [to],
+      subject: "Your SECPAC License Key",
+      text: [
+        "Thanks for your SECPAC purchase.",
+        "",
+        `License Key: ${key}`,
+        `Plan: ${record.plan}`,
+        `Seats: ${record.maxSeats}`,
+        `Expires: ${record.expiresAt || "Never"}`,
+        `Reference: ${record.paymentRef}`
+      ].join("\n")
+    })
+  });
+  return { sent: res.ok, status: res.status };
+}
+
+async function lookupLicenseByKey(env, key) {
+  if (!key) return null;
+  if (env.KEYS) {
+    const raw = await env.KEYS.get(key);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      } catch {}
+    }
+  }
+  const legacy = readKeys(env.SECPAC_KEYS)[key];
+  return legacy || null;
+}
+
+async function findLicenseByDigest(env, targetDigest) {
+  if (env.KEYS) {
+    let cursor;
+    do {
+      const page = await env.KEYS.list({ cursor });
+      for (const item of page.keys) {
+        if (item.name.startsWith("payment:")) continue;
+        if (await digest(item.name) === targetDigest) {
+          const raw = await env.KEYS.get(item.name);
+          try {
+            const parsed = JSON.parse(raw || "null");
+            if (parsed) return parsed;
+          } catch {}
+        }
+      }
+      cursor = page.list_complete ? undefined : page.cursor;
+    } while (cursor);
+  }
+  for (const [key, value] of Object.entries(readKeys(env.SECPAC_KEYS))) {
+    if (await digest(key) === targetDigest) return value;
+  }
+  return null;
 }
 
 // These amounts match the published GitHub Sponsors tiers. Custom-amount
@@ -133,9 +288,88 @@ async function processSponsorWebhook(request, env) {
   return new Response(response.body, { status: response.status, headers: { "content-type": "application/json" } });
 }
 
+async function handleStripeWebhook(request, env) {
+  if (request.method !== "POST") return json({ error: "POST required" }, 405);
+  if (!env.STRIPE_WEBHOOK_SECRET || !env.KEYS) return json({ error: "Stripe webhook is not configured" }, 503);
+
+  const rawBody = await request.text();
+  const sigHeader = request.headers.get("stripe-signature");
+  if (!await verifyStripeSignature(rawBody, sigHeader, env.STRIPE_WEBHOOK_SECRET)) {
+    return json({ error: "Invalid Stripe webhook signature" }, 401);
+  }
+
+  let event;
+  try { event = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON" }, 400); }
+  if (event.type !== "checkout.session.completed") return json({ ok: true, ignored: true, type: event.type });
+
+  const session = event.data?.object || {};
+  if (session.payment_status && session.payment_status !== "paid") {
+    return json({ ok: true, pending: true });
+  }
+
+  const email = session.customer_details?.email || session.customer_email || null;
+  const tierConfig = mapStripeTier(session);
+  const { key, record } = await getOrCreateKey(env, {
+    paymentRef: session.id,
+    email,
+    ...tierConfig
+  });
+
+  const emailResult = await sendBackupEmail(env, { to: email, key, record });
+  return json({ ok: true, paymentRef: session.id, emailSent: emailResult.sent });
+}
+
+async function handleClaimKey(request, env) {
+  const cors = corsHeaders(request);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (request.method !== "POST") return json({ error: "POST required" }, 405, cors);
+  if (!env.STRIPE_SECRET_KEY || !env.KEYS) return json({ error: "License claim service is not configured" }, 503, cors);
+
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, cors); }
+
+  const sessionId = typeof body?.session_id === "string" ? body.session_id.trim() : "";
+  if (!sessionId || !/^cs_(test|live)_[A-Za-z0-9_]+$/.test(sessionId)) {
+    return json({ error: "Valid session_id is required" }, 400, cors);
+  }
+
+  const stripeRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+    headers: { "Authorization": `Bearer ${env.STRIPE_SECRET_KEY}` }
+  });
+  const session = await stripeRes.json().catch(() => ({}));
+  if (!stripeRes.ok) {
+    return json({ error: session?.error?.message || "Unable to verify Stripe checkout session" }, 400, cors);
+  }
+  if (session.payment_status !== "paid") {
+    return json({ error: "Checkout session is not paid yet", payment_status: session.payment_status }, 409, cors);
+  }
+
+  const email = session.customer_details?.email || session.customer_email || null;
+  const tierConfig = mapStripeTier(session);
+  const { key, record } = await getOrCreateKey(env, {
+    paymentRef: session.id,
+    email,
+    ...tierConfig
+  });
+
+  return json({
+    key,
+    plan: record.plan,
+    maxSeats: record.maxSeats,
+    expiresAt: record.expiresAt,
+    email
+  }, 200, cors);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/claim-key") {
+      return handleClaimKey(request, env);
+    }
+    if (url.pathname === "/api/webhook") {
+      return handleStripeWebhook(request, env);
+    }
     if (url.pathname === "/webhook") {
       if (!env.LICENSES) return json({ error: "License service is not configured" }, 503);
       return processSponsorWebhook(request, env);
@@ -187,9 +421,9 @@ export default {
       let licenseId;
       let stub;
       if (key) {
-        entitlement = readKeys(env.SECPAC_KEYS)[key];
+        entitlement = await lookupLicenseByKey(env, key);
         if (!entitlement || entitlement.enabled === false) return json({ error: "License key is invalid or disabled" }, 403);
-        if (!entitlement.githubLogin || String(githubGrant.githubLogin).toLowerCase() !== String(entitlement.githubLogin).toLowerCase()) return json({ error: "Sign in with the GitHub account assigned to this key before activating it" }, 403);
+        if (entitlement.githubLogin && String(githubGrant.githubLogin).toLowerCase() !== String(entitlement.githubLogin).toLowerCase()) return json({ error: "Sign in with the GitHub account assigned to this key before activating it" }, 403);
         licenseId = await digest(key);
         stub = env.LICENSES.get(env.LICENSES.idFromName(licenseId));
       } else {
@@ -216,10 +450,7 @@ export default {
     const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "") || body.deviceToken;
     const claims = await verify(token, env.LICENSE_SIGNING_SECRET);
     if (!claims?.licenseId || !claims?.deviceId || claims.deviceId !== body.deviceId) return json({ error: "Invalid device token" }, 401);
-    let activeEntitlement;
-    for (const [key, value] of Object.entries(readKeys(env.SECPAC_KEYS))) {
-      if (await digest(key) === claims.licenseId) { activeEntitlement = value; break; }
-    }
+    let activeEntitlement = await findLicenseByDigest(env, claims.licenseId);
     const sponsorLicenseId = await digest(`sponsor:${String(claims.githubLogin || "").toLowerCase()}`);
     if (!activeEntitlement && claims.githubLogin && sponsorLicenseId === claims.licenseId) {
       const sponsorStub = env.LICENSES.get(env.LICENSES.idFromName(`sponsor:${claims.licenseId}`));

@@ -116,4 +116,4 @@ The local `.secpac.lock` password is a lightweight workflow gate, not full hardw
 ## Author & License
 
 - Aarham — [GitHub](https://github.com/Aarham-Super) · Reddit: `u/Aarham-Super`
-- MIT License
+- SECPAC CUSTOM SOURCE LICENSE (SEE LICENSE FOR MORE INFO)
