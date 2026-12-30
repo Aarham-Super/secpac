@@ -40,3 +40,57 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: secpac-py/dist/
+
+  update-formula:
+    needs: [publish-npm, publish-pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Update Homebrew formula from npm tarball
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          python3 - <<'EOF'
+          import hashlib, json, os, pathlib, re, time, urllib.request
+
+          ver = os.environ["TAG_VERSION"]
+          meta_url = f"https://registry.npmjs.org/secpac/{ver}"
+
+          for attempt in range(6):
+              try:
+                  meta = json.loads(urllib.request.urlopen(meta_url).read())
+                  break
+              except Exception:
+                  if attempt == 5:
+                      raise
+                  time.sleep(5)
+
+          url = meta["dist"]["tarball"]
+          sha = hashlib.sha256(urllib.request.urlopen(url).read()).hexdigest()
+
+          p = pathlib.Path("Formula/secpac.rb")
+          text = p.read_text(encoding="utf-8")
+          text = re.sub(r'url\s+"[^"]+"', f'url "{url}"', text)
+          text = re.sub(r'sha256\s+"[^"]+"', f'sha256 "{sha}"', text)
+          p.write_text(text, encoding="utf-8")
+          print(f"Updated Formula/secpac.rb -> v{ver} ({sha})")
+          EOF
+        env:
+          TAG_VERSION: ${{ github.ref_name }}
+      - name: Commit and push formula update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/secpac.rb
+          if git diff --cached --quiet; then
+            echo "Formula/secpac.rb already up to date."
+          else
+            git commit -m "chore: update Homebrew formula to ${GITHUB_REF_NAME} [skip ci]"
+            git push origin main
+          fi
