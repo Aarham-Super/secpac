@@ -413,37 +413,53 @@ export default {
     }
 
     if (url.pathname === "/activate") {
-      const key = typeof body.licenseKey === "string" ? body.licenseKey.trim() : "";
+      const key = typeof body.licenseKey === "string"
+        ? body.licenseKey.trim()
+        : (typeof body.key === "string" ? body.key.trim() : "");
       const deviceId = typeof body.deviceId === "string" ? body.deviceId : "";
-      const githubGrant = await verify(body.githubGrant, env.LICENSE_SIGNING_SECRET);
-      if (!deviceId || !githubGrant || githubGrant.scope !== "license-activation" || githubGrant.expiresAt <= Date.now()) return json({ error: "Sign in with GitHub before activating Pro" }, 403);
+      const githubGrant = body.githubGrant ? await verify(body.githubGrant, env.LICENSE_SIGNING_SECRET) : null;
+      const validGrant = githubGrant && githubGrant.scope === "license-activation" && githubGrant.expiresAt > Date.now();
+      if (!deviceId) return json({ error: "deviceId is required" }, 400);
+
       let entitlement;
       let licenseId;
       let stub;
+      let githubLogin = validGrant ? githubGrant.githubLogin : null;
+
       if (key) {
         entitlement = await lookupLicenseByKey(env, key);
         if (!entitlement || entitlement.enabled === false) return json({ error: "License key is invalid or disabled" }, 403);
-        if (entitlement.githubLogin && String(githubGrant.githubLogin).toLowerCase() !== String(entitlement.githubLogin).toLowerCase()) return json({ error: "Sign in with the GitHub account assigned to this key before activating it" }, 403);
+        if (entitlement.githubLogin) {
+          if (!validGrant) return json({ error: "Sign in with GitHub before activating this key" }, 403);
+          if (String(githubGrant.githubLogin).toLowerCase() !== String(entitlement.githubLogin).toLowerCase()) {
+            return json({ error: "Sign in with the GitHub account assigned to this key before activating it" }, 403);
+          }
+          githubLogin = githubGrant.githubLogin;
+        }
         licenseId = await digest(key);
         stub = env.LICENSES.get(env.LICENSES.idFromName(licenseId));
       } else {
+        if (!validGrant) return json({ error: "Sign in with GitHub before activating Pro" }, 403);
         licenseId = await digest(`sponsor:${String(githubGrant.githubLogin).toLowerCase()}`);
         stub = env.LICENSES.get(env.LICENSES.idFromName(`sponsor:${licenseId}`));
         const recordResponse = await stub.fetch("https://license.internal/entitlement", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
         if (!recordResponse.ok) return json({ error: "No active SECPAC Sponsor tier was found for this GitHub account" }, 403);
         entitlement = await recordResponse.json();
-        if (entitlement.enabled !== true || String(entitlement.githubLogin || "").toLowerCase() !== String(githubGrant.githubLogin).toLowerCase()) return json({ error: "No active SECPAC Sponsor tier was found for this GitHub account" }, 403);
+        if (entitlement.enabled !== true || String(entitlement.githubLogin || "").toLowerCase() !== String(githubGrant.githubLogin).toLowerCase()) {
+          return json({ error: "No active SECPAC Sponsor tier was found for this GitHub account" }, 403);
+        }
       }
+
       const maxSeats = Number(entitlement.maxSeats);
       if (!Number.isInteger(maxSeats) || maxSeats < 1) return json({ error: "License entitlement is misconfigured" }, 500);
       const claim = await stub.fetch("https://license.internal/claim", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ deviceId, plan: entitlement.plan, expiresAt: entitlement.expiresAt || null, maxSeats, oneTime: entitlement.oneTime === true, githubLogin: githubGrant.githubLogin, bypassEviction: entitlement.bypassEviction === true })
+        body: JSON.stringify({ deviceId, plan: entitlement.plan, expiresAt: entitlement.expiresAt || null, maxSeats, oneTime: entitlement.oneTime === true, githubLogin, bypassEviction: entitlement.bypassEviction === true })
       });
       const result = await claim.json();
       if (!claim.ok) return json(result, claim.status);
-      const deviceToken = await sign({ licenseId, deviceId, githubLogin: githubGrant.githubLogin }, env.LICENSE_SIGNING_SECRET);
-      return json({ deviceToken, plan: result.plan, expiresAt: result.expiresAt, maxSeats: result.maxSeats });
+      const deviceToken = await sign({ licenseId, deviceId, githubLogin }, env.LICENSE_SIGNING_SECRET);
+      return json({ deviceToken, plan: result.plan, expiresAt: result.expiresAt, maxSeats: result.maxSeats, githubLogin });
     }
 
     if (url.pathname !== "/run-pro") return json({ error: "Not found" }, 404);

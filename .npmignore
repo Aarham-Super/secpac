@@ -6,3 +6,5 @@
 !README.md
 !LICENSE
 !package.json
+.env
+.env.local

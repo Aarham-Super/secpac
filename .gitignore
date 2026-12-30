@@ -6,3 +6,5 @@ __pycache__/
 secpac-py/dist/
 secpac-py/build/
 secpac-py/*.egg-info/
+.env
+.env.local
