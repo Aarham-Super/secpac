@@ -71,18 +71,25 @@ jobs:
   publish-rubygems:
     name: Publish to RubyGems
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout secpac
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          bundler-cache: true
+          ruby-version: "ruby"
 
-      - name: Build and push gem
-        env:
-          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+      - name: Configure RubyGems OIDC credentials
+        uses: rubygems/configure-rubygems-credentials@main
+
+      - name: Build and push gem via Trusted Publishing
         run: |
           set -euo pipefail
           gem build *.gemspec
