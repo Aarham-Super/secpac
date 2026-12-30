@@ -1,0 +1,23 @@
+name: Test Homebrew Formula
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'Formula/secpac.rb'
+
+jobs:
+  lint-ruby:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ruby -c Formula/secpac.rb
+
+  brew-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and test secpac formula
+        run: |
+          brew install --build-from-source --formula ./Formula/secpac.rb
+          brew test secpac
+          brew audit --formula --online ./Formula/secpac.rb
