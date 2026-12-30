@@ -4,103 +4,131 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to verify (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+      formula_repo:
+        description: "Repository holding the formula (owner/repo)"
+        required: false
+        default: "Aarham-Super/homebrew-core"
+      formula_path:
+        description: "Relative path to secpac.rb inside the checked-out formula repo"
+        required: false
+        default: "Formula/s/secpac.rb"
+
+permissions:
+  contents: read
 
 jobs:
   publish-npm:
     name: Publish to npm
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
     steps:
-      - name: Checkout tag
+      - name: Checkout secpac
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
-      - name: Publish package
-        run: npm publish --access public
+      - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
 
-  update-formula:
-    name: Update Homebrew Formula
-    needs:
-      - publish-npm
+  publish-pypi:
+    name: Publish to PyPI
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - name: Checkout main
+      - name: Checkout secpac
+        uses: actions/checkout@v4
+
+      - name: Setup Python and build tools
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+
+      - name: Publish to PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: twine upload dist/*
+
+  publish-rubygems:
+    name: Publish to RubyGems
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout secpac
+        uses: actions/checkout@v4
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Build and push gem
+        env:
+          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+        run: |
+          set -euo pipefail
+          gem build *.gemspec
+          GEM_FILE=$(ls secpac-*.gem | head -n 1)
+          gem push "$GEM_FILE"
+
+  verify-homebrew:
+    name: Build, Test, and Audit secpac on macOS
+    needs: [publish-npm, publish-pypi, publish-rubygems]
+    runs-on: macos-latest
+    steps:
+      - name: Checkout secpac source repo
         uses: actions/checkout@v4
         with:
-          ref: main
+          path: secpac
+          fetch-depth: 1
 
-      - name: Compute version, tarball URL, and SHA-256
-        id: meta
+      - name: Checkout formula repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.inputs.formula_repo || 'Aarham-Super/homebrew-core' }}
+          path: formula-repo
+          fetch-depth: 1
+
+      - name: Verify formula file and Homebrew environment
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          URL="https://registry.npmjs.org/secpac/-/secpac-${VERSION}.tgz"
+          set -euo pipefail
+          FORMULA_REL="${{ github.event.inputs.formula_path || 'Formula/s/secpac.rb' }}"
+          ls -la "formula-repo/${FORMULA_REL}"
+          head -n 35 "formula-repo/${FORMULA_REL}"
+          brew --version
 
-          # Wait briefly for npm CDN propagation
-          for i in 1 2 3 4 5; do
-            if curl -fsSL "$URL" -o /tmp/secpac.tgz; then
-              break
-            fi
-            sleep 10
-          done
-
-          SHA256=$(sha256sum /tmp/secpac.tgz | awk '{print $1}')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
-
-      - name: Update Formula/secpac.rb
-        run: |
-          python3 - << 'EOF'
-          import pathlib, re, os
-
-          formula = pathlib.Path("Formula/secpac.rb")
-          text = formula.read_text(encoding="utf-8")
-
-          url = os.environ["FORMULA_URL"]
-          sha = os.environ["FORMULA_SHA"]
-
-          text = re.sub(r'url\s+"[^"]+"', f'url "{url}"', text, count=1)
-          text = re.sub(r'sha256\s+"[^"]+"', f'sha256 "{sha}"', text, count=1)
-
-          formula.write_text(text, encoding="utf-8")
-          EOF
+      - name: Install from source (no API bottle shortcut)
         env:
-          FORMULA_URL: ${{ steps.meta.outputs.url }}
-          FORMULA_SHA: ${{ steps.meta.outputs.sha256 }}
-
-      - name: Commit and push updated formula
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/secpac.rb
-          if git diff --cached --quiet; then
-            echo "Formula/secpac.rb is already up to date."
-            exit 0
-          fi
-          git commit -m "chore: update Homebrew formula to ${{ steps.meta.outputs.version }}"
-          git push origin main
+          set -euo pipefail
+          FORMULA_REL="${{ github.event.inputs.formula_path || 'Formula/s/secpac.rb' }}"
+          brew install --build-from-source --verbose "./formula-repo/${FORMULA_REL}"
 
-  trigger-formula-test:
-    name: Trigger Homebrew Formula Test
-    needs:
-      - update-formula
-    if: success()
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Dispatch Test Homebrew Formula
-        run: gh workflow run test-formula.yml --ref main
+      - name: Run brew test
+        env:
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          set -euo pipefail
+          brew test --verbose secpac
+
+      - name: Run brew audit --new
+        env:
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          set -euo pipefail
+          brew audit --new --online secpac
