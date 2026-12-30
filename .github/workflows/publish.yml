@@ -1,96 +1,106 @@
-name: Publish to npm and PyPI
+name: Publish
+
 on:
   push:
     tags:
-      - 'v*'
-
-permissions:
-  contents: read
-  id-token: write
+      - "v*"
 
 jobs:
   publish-npm:
+    name: Publish to npm
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 'lts/*'
-          registry-url: 'https://registry.npmjs.org'
-      - run: npm publish --provenance
+      - name: Checkout tag
+        uses: actions/checkout@v4
 
-  publish-pypi:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.x'
-      - name: Sync README and version from package.json
-        run: |
-          cp README.md secpac-py/README.md
-          VERSION=$(node -p "require('./package.json').version")
-          sed -i "s/^version = .*/version = \"$VERSION\"/" secpac-py/pyproject.toml
-      - name: Build Python package
-        working-directory: secpac-py
-        run: |
-          pip install --upgrade build
-          python -m build
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: secpac-py/dist/
+          node-version: "20"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Publish package
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   update-formula:
-    needs: [publish-npm, publish-pypi]
+    name: Update Homebrew Formula
+    needs:
+      - publish-npm
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout main
+        uses: actions/checkout@v4
         with:
           ref: main
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.x'
-      - name: Update Homebrew formula from npm tarball
+
+      - name: Compute version, tarball URL, and SHA-256
+        id: meta
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          python3 - <<'EOF'
-          import hashlib, json, os, pathlib, re, time, urllib.request
+          VERSION="${GITHUB_REF_NAME#v}"
+          URL="https://registry.npmjs.org/secpac/-/secpac-${VERSION}.tgz"
 
-          ver = os.environ["TAG_VERSION"]
-          meta_url = f"https://registry.npmjs.org/secpac/{ver}"
+          # Wait briefly for npm CDN propagation
+          for i in 1 2 3 4 5; do
+            if curl -fsSL "$URL" -o /tmp/secpac.tgz; then
+              break
+            fi
+            sleep 10
+          done
 
-          for attempt in range(6):
-              try:
-                  meta = json.loads(urllib.request.urlopen(meta_url).read())
-                  break
-              except Exception:
-                  if attempt == 5:
-                      raise
-                  time.sleep(5)
+          SHA256=$(sha256sum /tmp/secpac.tgz | awk '{print $1}')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
-          url = meta["dist"]["tarball"]
-          sha = hashlib.sha256(urllib.request.urlopen(url).read()).hexdigest()
+      - name: Update Formula/secpac.rb
+        run: |
+          python3 - << 'EOF'
+          import pathlib, re, os
 
-          p = pathlib.Path("Formula/secpac.rb")
-          text = p.read_text(encoding="utf-8")
-          text = re.sub(r'url\s+"[^"]+"', f'url "{url}"', text)
-          text = re.sub(r'sha256\s+"[^"]+"', f'sha256 "{sha}"', text)
-          p.write_text(text, encoding="utf-8")
-          print(f"Updated Formula/secpac.rb -> v{ver} ({sha})")
+          formula = pathlib.Path("Formula/secpac.rb")
+          text = formula.read_text(encoding="utf-8")
+
+          url = os.environ["FORMULA_URL"]
+          sha = os.environ["FORMULA_SHA"]
+
+          text = re.sub(r'url\s+"[^"]+"', f'url "{url}"', text, count=1)
+          text = re.sub(r'sha256\s+"[^"]+"', f'sha256 "{sha}"', text, count=1)
+
+          formula.write_text(text, encoding="utf-8")
           EOF
         env:
-          TAG_VERSION: ${{ github.ref_name }}
-      - name: Commit and push formula update
+          FORMULA_URL: ${{ steps.meta.outputs.url }}
+          FORMULA_SHA: ${{ steps.meta.outputs.sha256 }}
+
+      - name: Commit and push updated formula
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Formula/secpac.rb
           if git diff --cached --quiet; then
-            echo "Formula/secpac.rb already up to date."
-          else
-            git commit -m "chore: update Homebrew formula to ${GITHUB_REF_NAME} [skip ci]"
-            git push origin main
+            echo "Formula/secpac.rb is already up to date."
+            exit 0
           fi
+          git commit -m "chore: update Homebrew formula to ${{ steps.meta.outputs.version }}"
+          git push origin main
+
+  trigger-formula-test:
+    name: Trigger Homebrew Formula Test
+    needs:
+      - update-formula
+    if: success()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Dispatch Test Homebrew Formula
+        run: gh workflow run test-formula.yml --ref main
