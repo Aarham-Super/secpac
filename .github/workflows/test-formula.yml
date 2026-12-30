@@ -1,23 +1,66 @@
-name: Test Homebrew Formula
+name: Test Formula
+
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'Formula/secpac.rb'
+    inputs:
+      formula_repo:
+        description: "Repository holding the formula (owner/repo)"
+        required: false
+        default: "Aarham-Super/homebrew-core"
+      formula_path:
+        description: "Relative path to secpac.rb inside the checked-out formula repo"
+        required: false
+        default: "Formula/s/secpac.rb"
+
+permissions:
+  contents: read
 
 jobs:
-  lint-ruby:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: ruby -c Formula/secpac.rb
-
-  brew-test:
+  verify-formula:
+    name: Build, Test, and Audit secpac on macOS
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Install and test secpac formula
+      - name: Checkout secpac source repo
+        uses: actions/checkout@v4
+        with:
+          path: secpac
+          fetch-depth: 1
+
+      - name: Checkout formula repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.formula_repo }}
+          path: formula-repo
+          fetch-depth: 1
+
+      - name: Verify formula file and Homebrew environment
         run: |
-          brew install --build-from-source --formula ./Formula/secpac.rb
-          brew test secpac
-          brew audit --formula --online ./Formula/secpac.rb
+          set -euo pipefail
+          pwd
+          ls -la formula-repo
+          ls -la "formula-repo/${{ inputs.formula_path }}"
+          echo "--- First 35 lines of formula ---"
+          head -n 35 "formula-repo/${{ inputs.formula_path }}"
+          brew --version
+          brew config
+
+      - name: Install from source (no API bottle shortcut)
+        env:
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          set -euo pipefail
+          brew install --build-from-source --verbose "./formula-repo/${{ inputs.formula_path }}"
+
+      - name: Run brew test
+        env:
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          set -euo pipefail
+          brew test --verbose secpac
+
+      - name: Run brew audit --new
+        env:
+          HOMEBREW_NO_INSTALL_FROM_API: "1"
+        run: |
+          set -euo pipefail
+          brew audit --new --online secpac
