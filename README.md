@@ -1,5 +1,11 @@
 # SECPAC
 
+## BEFORE YOU LOOK INTO SECPAC CLI
+
+It would help me if you [sponsor me on GitHub](https://github.com/sponsors/Aarham-Super). You can buy items like SECPAC Pro, which gives you keys to SECPAC that unlock Pro commands, or you can help me by sponsoring so I can support my projects, and you'll get your name in the next README of one of my projects.
+
+
+
 Secure Environment Config & Protected Access Controller — a lightweight, structured alternative to `.env` for **Node.js and Python**. Keep your config workflow consistent across CLI and app code, with optional password gating, key-only inspection, and `.secpacignore` rules.
 
 ## Links & Community
