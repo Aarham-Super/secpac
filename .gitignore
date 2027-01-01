@@ -8,3 +8,7 @@ secpac-py/build/
 secpac-py/*.egg-info/
 .env
 .env.local
+.secpac.lock
+secpac.exe
+secpac-windows-x64.zipsecpac.exe
+secpac-windows-x64.zip
