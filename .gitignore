@@ -12,3 +12,5 @@ secpac-py/*.egg-info/
 secpac.exe
 secpac-windows-x64.zipsecpac.exe
 secpac-windows-x64.zip
+winget/
+update-winget.bat
