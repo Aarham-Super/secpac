@@ -32,7 +32,7 @@
 - **GitHub Repository:** https://github.com/Aarham-Super/secpac
 - **npm (Node.js):** https://www.npmjs.com/package/secpac
 - **PyPI (Python):** https://pypi.org/project/secpac/
-- **Reddit Community:** `[Secpac SubReddit](https://www.reddit.com/r/secpac)` — feature requests, bug reports, CLI tips, and security discussions
+- **Reddit Community:** [Secpac SubReddit](https://www.reddit.com/r/secpac) — feature requests, bug reports, CLI tips, and security discussions
 
 ## What It Does
 
