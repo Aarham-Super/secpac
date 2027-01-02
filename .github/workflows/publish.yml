@@ -37,13 +37,59 @@ jobs:
           $sha = (Get-FileHash -Path "secpac-windows-x64.zip" -Algorithm SHA256).Hash
           echo "sha256=$sha" >> $env:GITHUB_OUTPUT
           echo "### Windows Asset SHA256" >> $env:GITHUB_STEP_SUMMARY
-          echo "\`$sha\`" >> $env:GITHUB_STEP_SUMMARY
+          echo "`$sha`" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Create GitHub Release and upload zip
         uses: softprops/action-gh-release@v2
         with:
           files: secpac-windows-x64.zip
           generate_release_notes: true
+
+  publish-nuget:
+    runs-on: windows-latest
+    needs: release-windows
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup NuGet CLI
+        uses: NuGet/setup-nuget@v2
+
+      - name: Stage files and pack secpac nupkg
+        shell: pwsh
+        run: |
+          $tagVersion = "${{ github.ref_name }}" -replace '^v', ''
+          $pkgDir = "nuget-pkg"
+          $outDir = Join-Path $pkgDir "nupkg"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          if (Test-Path "LICENSE.txt") {
+            Copy-Item "LICENSE.txt" (Join-Path $pkgDir "LICENSE.txt") -Force
+          } elseif (Test-Path "LICENSE") {
+            Copy-Item "LICENSE" (Join-Path $pkgDir "LICENSE.txt") -Force
+          }
+
+          nuget pack (Join-Path $pkgDir "secpac.nuspec") `
+            -Version $tagVersion `
+            -OutputDirectory $outDir
+
+      - name: NuGet Login (OIDC)
+        id: nuget_login
+        uses: NuGet/login@v1.2.0
+        with:
+          user: Aarham-Super
+
+      - name: Push to nuget.org
+        shell: pwsh
+        run: |
+          $nupkg = Get-ChildItem "nuget-pkg\nupkg\secpac.*.nupkg" | Select-Object -First 1
+          dotnet nuget push $nupkg.FullName `
+            --api-key "${{ steps.nuget_login.outputs.NUGET_API_KEY }}" `
+            --source "https://api.nuget.org/v3/index.json" `
+            --skip-duplicate
 
   publish-npm:
     runs-on: ubuntu-latest
